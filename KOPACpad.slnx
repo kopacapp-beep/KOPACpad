@@ -1,0 +1,7 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="KOPACpad.vcxproj" Id="ca6105a5-c289-40d0-86c9-23a36d5a300f" />
+</Solution>

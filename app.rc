@@ -1,0 +1,96 @@
+// KOPACpad resources.
+//
+// Dialogs are painted by KOPACpadPanel.cpp from the active brand palette:
+// black surface, accent colour, owner-drawn buttons. The RC only declares the
+// layout, so the same dialog works in the light and dark palettes.
+#include <windows.h>
+
+#include "resource.h"
+
+IDI_APP_ICON ICON "res\\kopacpad.ico"
+IDB_BADGE BITMAP "res\\kopac-badge.bmp"
+
+IDD_LOGIN DIALOGEX 0, 0, 264, 322
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Sign in to KOPACpad"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    CONTROL         "", IDC_LOGIN_LOGO, "STATIC", SS_BITMAP | SS_CENTERIMAGE, 84, 6, 96, 76
+    LTEXT           "Sign in to continue", IDC_LOGIN_STATIC, 18, 86, 228, 10, SS_CENTER
+    PUSHBUTTON      "Sign in with Google", IDC_LOGIN_GOOGLE, 28, 102, 208, 20, BS_OWNERDRAW
+    LTEXT           "OR", IDC_LOGIN_OR, 28, 130, 208, 9, SS_CENTER
+    LTEXT           "Email or user name", -1, 28, 146, 160, 9
+    EDITTEXT        IDC_LOGIN_USER, 28, 156, 208, 15, ES_AUTOHSCROLL
+    LTEXT           "Password", -1, 28, 176, 120, 9
+    EDITTEXT        IDC_LOGIN_PASS, 28, 186, 208, 15, ES_AUTOHSCROLL | ES_PASSWORD
+    LTEXT           "", IDC_LOGIN_STATUS, 28, 204, 208, 20
+    PUSHBUTTON      "Continue", IDC_LOGIN_OK, 28, 226, 208, 20, BS_OWNERDRAW
+    PUSHBUTTON      "Create a local account", IDC_LOGIN_CREATE, 28, 250, 208, 18, BS_OWNERDRAW
+    PUSHBUTTON      "Google setup...", IDC_LOGIN_GSETUP, 28, 292, 100, 16, BS_OWNERDRAW
+    PUSHBUTTON      "Exit", IDC_LOGIN_CANCEL, 136, 292, 100, 16, BS_OWNERDRAW
+END
+
+IDD_SIGNUP DIALOGEX 0, 0, 240, 176
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Create a local account"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "Email or user name", -1, 16, 12, 208, 9
+    EDITTEXT        IDC_SIGNUP_USER, 16, 22, 208, 15, ES_AUTOHSCROLL
+    LTEXT           "Password (at least 8 characters)", -1, 16, 44, 208, 9
+    EDITTEXT        IDC_SIGNUP_PASS, 16, 54, 208, 15, ES_AUTOHSCROLL | ES_PASSWORD
+    LTEXT           "Confirm password", -1, 16, 76, 208, 9
+    EDITTEXT        IDC_SIGNUP_CONFIRM, 16, 86, 208, 15, ES_AUTOHSCROLL | ES_PASSWORD
+    LTEXT           "", IDC_SIGNUP_STATUS, 16, 106, 208, 30
+    PUSHBUTTON      "Cancel", IDCANCEL, 16, 146, 100, 18, BS_OWNERDRAW
+    PUSHBUTTON      "Create account", IDOK, 124, 146, 100, 18, BS_OWNERDRAW
+END
+
+IDD_GOOGLESETUP DIALOGEX 0, 0, 268, 206
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Google setup"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "Sign in with Google needs an OAuth client of type Desktop app from the Google Cloud console (APIs && Services > Credentials). Paste its Client ID and Client secret here. They are kept in Windows Credential Manager on this PC.", IDC_GSETUP_NOTE, 16, 10, 236, 56
+    LTEXT           "Client ID", -1, 16, 72, 236, 9
+    EDITTEXT        IDC_GSETUP_ID, 16, 82, 236, 15, ES_AUTOHSCROLL
+    LTEXT           "Client secret", -1, 16, 104, 236, 9
+    EDITTEXT        IDC_GSETUP_SECRET, 16, 114, 236, 15, ES_AUTOHSCROLL | ES_PASSWORD
+    PUSHBUTTON      "Cancel", IDCANCEL, 16, 174, 112, 18, BS_OWNERDRAW
+    PUSHBUTTON      "Save", IDOK, 140, 174, 112, 18, BS_OWNERDRAW
+END
+
+IDD_GOTO DIALOGEX 0, 0, 200, 78
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Go To Line"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "Line number", -1, 14, 18, 72, 9
+    EDITTEXT        IDC_GOTO_LINE, 90, 15, 96, 15, ES_AUTOHSCROLL | ES_NUMBER
+    PUSHBUTTON      "Cancel", IDCANCEL, 28, 50, 66, 18, BS_OWNERDRAW
+    PUSHBUTTON      "Go To", IDOK, 110, 50, 76, 18, BS_OWNERDRAW
+END
+
+IDD_ABOUT DIALOGEX 0, 0, 300, 186
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "About KOPACpad"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    CONTROL         "", IDC_ABOUT_LOGO, "STATIC", SS_BITMAP | SS_CENTERIMAGE, 20, 22, 96, 76
+    LTEXT           "KOPACpad", IDC_ABOUT_TITLE, 126, 22, 150, 12
+    LTEXT           "", IDC_ABOUT_VERSION, 126, 36, 160, 9
+    LTEXT           "", IDC_ABOUT_BODY, 126, 50, 160, 76
+    PUSHBUTTON      "Close", IDOK, 196, 156, 86, 18, BS_OWNERDRAW
+END
+
+IDD_HELP DIALOGEX 0, 0, 300, 244
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "KOPACpad Help"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "Keyboard shortcuts", IDC_HELP_TITLE, 16, 12, 260, 12
+    CONTROL         "", IDC_HELP_TEXT, "EDIT",
+                    WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE |
+                    ES_READONLY | ES_AUTOVSCROLL, 16, 30, 268, 176
+    PUSHBUTTON      "Close", IDOK, 196, 214, 88, 18, BS_OWNERDRAW
+END

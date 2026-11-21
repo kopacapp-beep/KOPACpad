@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
+      <Extensions>cpp;c;cc;cxx</Extensions>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
+      <Extensions>h;hh;hpp;hxx</Extensions>
+    </Filter>
+    <Filter Include="Resource Files">
+      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
+      <Extensions>rc;ico;manifest</Extensions>
+    </Filter>
+    <Filter Include="Theme">
+      <UniqueIdentifier>{1E1F0E33-8A4C-4C63-9E60-7C4B4B1A0101}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Auth">
+      <UniqueIdentifier>{6B1D2C40-3F7A-4B8E-9C21-5A0D7E3F2A11}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="OAuth">
+      <UniqueIdentifier>{9D4E7A12-1C5B-4E2F-8A63-2B7C9F0E4D22}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Encoding">
+      <UniqueIdentifier>{3C8B5E21-7D4F-4A90-B612-8E1F0A2C5D33}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="pch.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="KOPACpadMain.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="KOPACpadPanel.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="Theme\Theme.cpp">
+      <Filter>Theme</Filter>
+    </ClCompile>
+    <ClCompile Include="Theme\Brand.cpp">
+      <Filter>Theme</Filter>
+    </ClCompile>
+    <ClCompile Include="Auth\Auth.cpp">
+      <Filter>Auth</Filter>
+    </ClCompile>
+    <ClCompile Include="OAuth\OAuth.cpp">
+      <Filter>OAuth</Filter>
+    </ClCompile>
+    <ClCompile Include="Encoding\Encoding.cpp">
+      <Filter>Encoding</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="pch.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="KOPACpadPanel.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="resource.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="Theme\Theme.h">
+      <Filter>Theme</Filter>
+    </ClInclude>
+    <ClInclude Include="Theme\Brand.h">
+      <Filter>Theme</Filter>
+    </ClInclude>
+    <ClInclude Include="Auth\Auth.h">
+      <Filter>Auth</Filter>
+    </ClInclude>
+    <ClInclude Include="OAuth\OAuth.h">
+      <Filter>OAuth</Filter>
+    </ClInclude>
+    <ClInclude Include="Encoding\Encoding.h">
+      <Filter>Encoding</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="app.rc">
+      <Filter>Resource Files</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="res\kopacpad.ico">
+      <Filter>Resource Files</Filter>
+    </Image>
+  </ItemGroup>
+</Project>

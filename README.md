@@ -1,0 +1,199 @@
+# KOPACpad
+
+A native Win32 C++20 text editor that reproduces every Microsoft Notepad element
+and adds a dockable toolbar, a themed menu, and an embeddable panel API.
+
+No UI framework, no runtime dependencies beyond the Windows SDK and `msftedit.dll`
+(Rich Edit 4.1), which ships with Windows.
+
+![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4)
+![Language](https://img.shields.io/badge/C%2B%2B-20-00599c)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+## Notepad parity
+
+Every command and every visible element of Windows Notepad is present. See
+[docs/NOTEPAD_PARITY.md](docs/NOTEPAD_PARITY.md) for the element-by-element table.
+
+| Notepad element | KOPACpad |
+| --- | --- |
+| File: New tab, New window, Open, Save, Save as, Page setup, Print, Exit | yes |
+| Edit: Undo, Redo, Cut, Copy, Paste, Delete, Select all, Time/Date | yes |
+| Edit: Find, Find next, Find previous, Replace, Go to | yes |
+| Format: Word wrap, Font | yes |
+| View: Zoom in / out / restore, Status bar | yes |
+| Help: Help, About | yes |
+| Tab strip with close buttons, dirty dot, `+` button, tab context menu | yes |
+| Status bar: `Ln, Col`, zoom, line ending, encoding | yes |
+| Drag and drop files, unsaved-changes prompt, per-monitor DPI, dark mode | yes |
+
+## Build
+
+Requirements: Visual Studio 2022 or newer with **Desktop development with C++**,
+Windows 10 SDK 10.0.19041 or later.
+
+Open `KOPACpad.slnx`, choose `x64` / `Release`, press **F5**.
+
+Command line:
+
+```bat
+msbuild KOPACpad.vcxproj -p:Configuration=Release -p:Platform=x64
+```
+
+The output is `x64\Release\KOPACpad.exe` (static panel build). To build the panel
+as a DLL for embedding, define `KOPAC_PAD_PANEL_EXPORTS` and link the import
+library — see [KOPACpadPanel.h](KOPACpadPanel.h).
+
+## Keyboard shortcuts
+
+| Shortcut | Command | Shortcut | Command |
+| --- | --- | --- | --- |
+| `Ctrl+N` | New window | `Ctrl+T` | New tab |
+| `Ctrl+O` | Open | `Ctrl+S` | Save |
+| `Ctrl+Shift+S` | Save as | `Ctrl+P` | Print |
+| `Ctrl+Z` | Undo | `Ctrl+Y` | Redo |
+| `Ctrl+X/C/V` | Cut / Copy / Paste | `Ctrl+A` | Select all |
+| `Ctrl+F` | Find | `Ctrl+H` | Replace |
+| `F3` / `Shift+F3` | Find next / previous | `Ctrl+G` | Go to line |
+| `Ctrl+W` | Close tab | `Ctrl+Tab` | Next tab |
+| `Ctrl+Shift+W` | Close window | `Ctrl+Alt+S` | Save all |
+| `Ctrl+Plus` / `Ctrl+Minus` | Zoom in / out | `Ctrl+0` | Restore zoom |
+| `F5` | Time / date | `F2` | Rename tab |
+| `F1` | Help | | |
+
+## Brand
+
+The identity is a bold faceted, bevelled sky-blue K on black with the `копач`
+wordmark (`res/kopac-logo.png`). It drives the whole interface, not just the icon:
+
+| Surface | Branding |
+| --- | --- |
+| Icon (window, taskbar, Explorer) | seven sizes, cropped to the mark |
+| Dark palette | near-black surface, sky accent `#38BDF8` |
+| Light palette | cool paper surface, deep sky accent `#0284C7` |
+| Sign-in, Go To, About, Help | painted from the palette, owner-drawn buttons |
+| About and sign-in | badge artwork, version from `kAppVersion` |
+
+### Colours
+
+Settings › Colour offers ten accents. Each has a dark and a light tuning, so every
+accent works with the Light, Dark and system themes; the chrome takes a faint tint
+of the chosen accent. The KOPAC logo in the sign-in and About dialogs and the
+title-bar and taskbar icon are recoloured to the chosen accent as soon as it is
+picked.
+
+| Accent | Dark theme | Light theme |
+| --- | --- | --- |
+| Sky (default) | `#38BDF8` | `#0284C7` |
+| Red | `#E5484D` | `#B91C26` |
+| Blue | `#608CFF` | `#2563EB` |
+| Teal | `#2DD4BF` | `#0D8076` |
+| Green | `#4ADE80` | `#15803D` |
+| Amber | `#FBBF24` | `#A16207` |
+| Orange | `#FB923C` | `#C2410C` |
+| Pink | `#F472B6` | `#BE185D` |
+| Violet | `#A78BFA` | `#6D28D9` |
+| Graphite | `#B0B8C4` | `#475569` |
+
+Assets are generated, not hand-edited:
+
+```bat
+powershell -ExecutionPolicy Bypass -File tools\make-logo.ps1
+powershell -ExecutionPolicy Bypass -File tools\make-brand-assets.ps1 -Source KOPACpad\Development\res\kopac-logo.png
+```
+
+The first draws `res/kopac-logo.png` from geometry; the second writes
+`res/kopacpad.ico` (16–256 px) and `res/kopac-badge.bmp` (the badge on the dialog
+surface).
+
+## Files
+
+```
+KOPACpad.slnx              solution
+KOPACpad.vcxproj           project, Win32 links and manifest
+KOPACpadMain.cpp           standalone frame and message loop
+KOPACpadPanel.h            public C API for embedding the editor
+KOPACpadPanel.cpp          panel: tabs, toolbar, menus, search, printing
+Theme/Theme.h/.cpp         palette, DPI scaling, DWM and visual-style calls
+Theme/Brand.h/.cpp         logo, badge and icon recoloured to the accent
+Auth/Auth.h/.cpp           local accounts (PBKDF2), Google account records
+OAuth/OAuth.h/.cpp         Sign in with Google: browser, loopback redirect, PKCE
+Encoding/Encoding.h/.cpp   text encodings: detection, conversion, the menu catalogue
+app.rc, resource.h         icon, sign-in dialog, Go To dialog
+res/kopacpad.ico           application icon, seven sizes
+res/kopac-badge.bmp        badge artwork for the About and sign-in dialogs
+res/kopac-logo.png         full-resolution brand image (K mark and wordmark)
+pch.h / pch.cpp            precompiled header
+docs/                      conventions, architecture, parity checklist
+```
+
+## Settings
+
+The standalone application remembers its settings between runs under
+`HKCU\Software\KOPACpad`, as Notepad does: app theme, colour, font, word wrap,
+zoom, spell check, autocorrect, opening files in a new tab or window, status bar,
+and the toolbar's position and size. Files passed on the command line
+(`KOPACpad.exe notes.txt`) open in tabs.
+
+## Sign-in
+
+Every start of `KOPACpad.exe` opens the sign-in dialog. There are two ways in:
+
+- **Sign in with Google.** Your web browser opens Google's account chooser,
+  the same page desktop apps such as Claude use. Pick an account; the browser
+  tab says you can return, and KOPACpad is signed in as that Gmail address.
+  KOPACpad never sees the Google password.
+- **Local account.** Choose *Create a local account*, pick a user name or your
+  email address and a password of at least 8 characters, and you are signed in. Next time, sign in
+  with the same pair and *Continue*. Accounts are kept in
+  `%APPDATA%\KOPACpad\accounts.txt`; passwords are stored only as salted
+  PBKDF2-SHA256 hashes.
+
+### Setting up Sign in with Google (once)
+
+Google only answers apps that are registered, so the first time someone needs a
+client ID from the Google Cloud console:
+
+1. Open <https://console.cloud.google.com/>, sign in, and create a project
+   named `KOPACpad`.
+2. Go to **APIs & Services › OAuth consent screen** (shown as *Google Auth
+   Platform* in newer consoles). Choose **External**, app name `KOPACpad`, your
+   email as the support and developer contact, and save. Under **Audience**, add
+   the Gmail addresses that may sign in as **test users** (or publish the app).
+3. Go to **Clients** (or **Credentials › Create credentials › OAuth client
+   ID**), choose application type **Desktop app**, name it `KOPACpad`, and
+   create it.
+4. Copy the **Client ID** (ends in `.apps.googleusercontent.com`) and the
+   **Client secret**.
+5. In KOPACpad's sign-in window choose **Google setup...**, paste both and
+   **Save**. They are stored in Windows Credential Manager under
+   `KOPACpad/GoogleOAuth`, never in a file or in the repository.
+
+Only the `openid email profile` scopes are requested, so Google needs no app
+review. The redirect goes to `http://127.0.0.1:<free port>`, which Desktop app
+clients allow without configuration.
+
+The title bar shows who is signed in, and *Sign out* in the menu returns to the
+sign-in dialog.
+
+## Document authorship
+
+Every document records who created it. A new tab is created by the signed-in
+user; when it is saved, KOPACpad writes an NTFS alternate data stream
+`<file>:KOPACpad.Author` next to the text with `Created-By`, `Created-At`,
+`Modified-By` and `Modified-At`. The text itself is not changed, so the file still
+opens anywhere. The status bar shows *Created by ...*, and *File › Document
+info...* lists the full record. To read it outside KOPACpad:
+
+```powershell
+Get-Content notes.txt -Stream KOPACpad.Author
+```
+
+Files made elsewhere show *Creator unknown* until they are saved as a new file.
+The stream lives on NTFS only: copying a file to a FAT drive, a zip or an email
+attachment drops it.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Third-party components: none, see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
