@@ -4,6 +4,23 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-11-28
+
+### Added
+
+- *Sign in with Microsoft*, beside Google. It follows Notepad's own sign-in:
+  Microsoft's v2.0 `consumers` endpoint in the system browser, so the account
+  is a personal Microsoft account, and the address becomes the document author.
+  The desktop client is public, so no secret is compiled in, stored or sent,
+  and no token is kept after the sign-in.
+- *Sign-in setup...* replaces *Google setup...* and holds both clients: Google's
+  Desktop app ID and secret, and the Microsoft Application (client) ID from an
+  Azure app registration with the *Mobile and desktop applications* platform.
+  Each is saved on its own, in Windows Credential Manager.
+- Microsoft accounts are recorded in `accounts.txt` as their own kind
+  (`microsoft|<address>|<first sign-in>|<last sign-in>`), so Google and
+  Microsoft addresses never overwrite each other.
+
 ## [1.7.0] - 2026-11-28
 
 ### Added

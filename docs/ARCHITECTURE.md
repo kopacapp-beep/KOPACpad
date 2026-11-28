@@ -140,8 +140,8 @@ modules that do not depend on the panel:
 
 | Module | Owns |
 | --- | --- |
-| `Auth/` | the account list in `%APPDATA%\KOPACpad\accounts.txt` (local accounts as PBKDF2-HMAC-SHA256 hashes through CNG, Google accounts as first and last sign-in) |
-| `OAuth/` | Google's installed-app flow: system browser on the account chooser, one-shot listener on `127.0.0.1:<free port>`, PKCE S256 and `state`, code redeemed at `oauth2.googleapis.com/token` over WinHTTP; the client ID and secret come from Credential Manager (`KOPACpad/GoogleOAuth`) |
+| `Auth/` | the account list in `%APPDATA%\KOPACpad\accounts.txt` (local accounts as PBKDF2-HMAC-SHA256 hashes through CNG, Google and Microsoft accounts as first and last sign-in) |
+| `OAuth/` | the installed-app flow shared by both providers: system browser on the account page, one-shot listener on `127.0.0.1:<free port>`, PKCE S256 and `state`, code redeemed over WinHTTP at `oauth2.googleapis.com/token` or `login.microsoftonline.com/consumers/oauth2/v2.0/token`; Google's client ID and secret come from Credential Manager (`KOPACpad/GoogleOAuth`), Microsoft's public client ID from `KOPACpad/MicrosoftOAuth` |
 
 Remembered accounts keep their name in `%APPDATA%\KOPACpad\remembered.txt`
 (most recently used first, at most eight) and their password in Windows
@@ -152,13 +152,20 @@ most recent one so a return visit is one Enter press, and writes or removes the
 entry when *Remember me on this PC* is checked or cleared on a successful
 sign-in.
 
-The ID token comes straight from Google's token endpoint over verified TLS, so
-its claims are read without a signature check (OpenID Connect Core 3.1.3.7);
-issuer, audience and `email_verified` are still checked. The browser round trip
-blocks, so the sign-in dialog runs it on a worker thread that posts
-`WM_APP_GOOGLE_DONE` back; closing the dialog sets a cancel flag the listener
-polls. The signed-in name is process-global
-(`KPGetCurrentUserW`) and becomes the author of every document.
+Microsoft sign-in mirrors Notepad's own gate: the `consumers` tenant of the
+v2.0 endpoint, so only personal Microsoft accounts are accepted, a public
+client with no secret, and the address taken from `email` or
+`preferred_username`. Nothing is stored on the device but the account record,
+because no token is kept (`openid profile email`, never `offline_access`).
+
+The ID token comes straight from the provider's token endpoint over verified
+TLS, so its claims are read without a signature check (OpenID Connect Core
+3.1.3.7); issuer, audience and the address are still checked (`email_verified`
+for Google, the MSA tenant for Microsoft). The browser round trip blocks, so
+the sign-in dialog runs it on a worker thread that posts `WM_APP_SIGNIN_DONE`
+back; closing the dialog sets a cancel flag the listener polls. The signed-in
+name is process-global (`KPGetCurrentUserW`) and becomes the author of every
+document.
 
 ## Authorship
 

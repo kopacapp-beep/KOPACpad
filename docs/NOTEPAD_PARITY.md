@@ -121,7 +121,8 @@ Notepad's Settings page, reached from the menu's Settings cascade.
   navigation, themed search bar, themed status bar.
 - Logo and app icon recoloured live to the selected accent.
 - Embeddable C API with notifications and accelerator coordination.
-- Sign-in at every start: Sign in with Google (browser) or a local account,
-  with remembered accounts offered as a quick choice.
+- Sign-in at every start: Sign in with Google or Microsoft (browser, the same
+  personal Microsoft account Notepad asks for), or a local account, with
+  remembered accounts offered as a quick choice.
 - Document authorship stamp (creator and last editor) and File › Document info.
 - Tab reveal-in-Explorer and copy-full-path actions.

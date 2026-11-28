@@ -702,7 +702,7 @@ static void Circle(HDC hdc, int cx, int cy, int r, COLORREF fill)
 // rebuilt for each dialog. System dialogs (Print, Page Setup, font, file) belong
 // to Windows and keep their native look.
 
-static const wchar_t kAppVersion[] = L"1.7.0";
+static const wchar_t kAppVersion[] = L"1.8.0";
 
 static ThemePalette s_dialogPalette = {};
 static bool s_dialogPaletteReady = false;
@@ -886,7 +886,8 @@ static bool PaintDialogControl(UINT msg, WPARAM wParam, LPARAM lParam, INT_PTR &
         const bool field = control && id == IDC_HELP_TEXT;
         const bool subtitle =
             control && (id == IDC_LOGIN_STATIC || id == IDC_LOGIN_STATUS || id == IDC_LOGIN_OR ||
-                        id == IDC_SIGNUP_STATUS || id == IDC_GSETUP_NOTE);
+                        id == IDC_SIGNUP_STATUS || id == IDC_SETUP_NOTE || id == IDC_SETUP_MNOTE ||
+                        id == IDC_SETUP_STATUS);
         SetTextColor(dc, subtitle ? palette.TextMid : palette.TextHi);
         SetBkColor(dc, field ? palette.BgCard : palette.BgApp);
         SetBkMode(dc, field ? OPAQUE : TRANSPARENT);
@@ -979,9 +980,10 @@ static void PaintDialogButton(const DRAWITEMSTRUCT *item)
     FillSolid(dc, outer, palette.BgApp);
     RECT box = {outer.left + 1, outer.top + 1, outer.right - 1, outer.bottom - 1};
     const bool primary = (item->CtlID == IDOK || item->CtlID == IDC_LOGIN_OK);
-    // "Sign in with Google" follows Google's outline button: a light face with
-    // a border and dark text, set apart from the app's own accent action.
-    const bool provider = item->CtlID == IDC_LOGIN_GOOGLE;
+    // The provider buttons follow Google's and Microsoft's outline style: a
+    // light face with a border and dark text, set apart from the app's own
+    // accent action.
+    const bool provider = item->CtlID == IDC_LOGIN_GOOGLE || item->CtlID == IDC_LOGIN_MICROSOFT;
     const bool down = (item->itemState & ODS_SELECTED) != 0;
     const bool disabled = (item->itemState & ODS_DISABLED) != 0;
     COLORREF fill = palette.BgBtn;
@@ -6608,10 +6610,10 @@ KP_API void SetSuppressedShortcuts(HWND hPanel, const int *cmdIds, int count)
 // ========================================================================
 //
 // Every start of the standalone application passes through LoginDialogProc.
-// It offers a local account (user name and password on this PC) or the standard
-// "Sign in with Google" page in the system browser. The dialogs only collect
-// input and show results; accounts and hashing belong to Auth/, the Google
-// exchange to OAuth/.
+// It offers a local account (user name and password on this PC) or a provider
+// sign-in page in the system browser, Google or Microsoft — the same personal
+// Microsoft account Notepad asks for. The dialogs only collect input and show
+// results; accounts and hashing belong to Auth/, the OAuth exchange to OAuth/.
 
 static HINSTANCE DialogModule()
 {
@@ -6640,7 +6642,9 @@ static void SetStatus(HWND hDlg, int id, const std::wstring &text)
     SetDlgItemTextW(hDlg, id, text.c_str());
 }
 
-static INT_PTR CALLBACK GoogleSetupDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
+/// Sign-in setup: the client each provider wants, and a Save button per
+/// provider so one can be set up without the other.
+static INT_PTR CALLBACK SetupDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     INT_PTR colorResult = 0;
     if (PaintDialogControl(msg, wParam, lParam, colorResult))
@@ -6649,13 +6653,16 @@ static INT_PTR CALLBACK GoogleSetupDialogProc(HWND hDlg, UINT msg, WPARAM wParam
     {
     case WM_INITDIALOG:
         BeginDialogTheme(hDlg);
-        SetDlgItemTextW(hDlg, IDC_GSETUP_ID, GoogleClientId().c_str());
+        SetDlgItemTextW(hDlg, IDC_SETUP_GID, GoogleClientId().c_str());
+        SetDlgItemTextW(hDlg, IDC_SETUP_MID, MicrosoftClientId().c_str());
         // Grey hints in the empty boxes; Common Controls v6 is in the manifest.
-        SendDlgItemMessageW(hDlg, IDC_GSETUP_ID, EM_SETCUEBANNER, TRUE,
+        SendDlgItemMessageW(hDlg, IDC_SETUP_GID, EM_SETCUEBANNER, TRUE,
                             (LPARAM)kGoogleClientIdPlaceholder);
-        SendDlgItemMessageW(hDlg, IDC_GSETUP_SECRET, EM_SETCUEBANNER, TRUE,
+        SendDlgItemMessageW(hDlg, IDC_SETUP_GSECRET, EM_SETCUEBANNER, TRUE,
                             (LPARAM)L"GOCSPX-... (from the same client)");
-        SetFocus(GetDlgItem(hDlg, IDC_GSETUP_ID));
+        SendDlgItemMessageW(hDlg, IDC_SETUP_MID, EM_SETCUEBANNER, TRUE,
+                            (LPARAM)kMicrosoftClientIdPlaceholder);
+        SetFocus(GetDlgItem(hDlg, IDC_SETUP_GID));
         return FALSE;
     case WM_DRAWITEM:
         PaintDialogButton(reinterpret_cast<const DRAWITEMSTRUCT *>(lParam));
@@ -6667,27 +6674,34 @@ static INT_PTR CALLBACK GoogleSetupDialogProc(HWND hDlg, UINT msg, WPARAM wParam
         EndDialogTheme();
         return TRUE;
     case WM_COMMAND:
-        if (LOWORD(wParam) == IDOK)
+        if (LOWORD(wParam) == IDC_SETUP_GSAVE)
         {
-            std::wstring secret = DialogText(hDlg, IDC_GSETUP_SECRET);
-            const bool saved = GoogleSaveClient(DialogText(hDlg, IDC_GSETUP_ID), secret);
+            std::wstring secret = DialogText(hDlg, IDC_SETUP_GSECRET);
+            const bool saved = GoogleSaveClient(DialogText(hDlg, IDC_SETUP_GID), secret);
             SecureZeroMemory(secret.data(), secret.size() * sizeof(wchar_t));
-            if (!saved)
-            {
-                MessageBoxW(hDlg,
-                            L"Paste both the Client ID ending in .apps.googleusercontent.com and "
-                            L"its Client secret from the Google Cloud console. Google refuses "
-                            L"sign-in without the secret.",
-                            APP_NAME, MB_OK | MB_ICONWARNING);
-                return TRUE;
-            }
-            ClearSecret(hDlg, IDC_GSETUP_SECRET);
-            EndDialog(hDlg, IDOK);
+            ClearSecret(hDlg, IDC_SETUP_GSECRET);
+            SetStatus(hDlg, IDC_SETUP_STATUS,
+                      saved ? std::wstring(L"Google sign-in is set up. The secret is not shown again.")
+                            : std::wstring(L"Paste both the Client ID ending in "
+                                           L".apps.googleusercontent.com and its Client secret; "
+                                           L"Google refuses sign-in without the secret."));
+            return TRUE;
+        }
+        if (LOWORD(wParam) == IDC_SETUP_MSAVE)
+        {
+            const bool saved = MicrosoftSaveClient(DialogText(hDlg, IDC_SETUP_MID));
+            SetStatus(hDlg, IDC_SETUP_STATUS,
+                      saved ? std::wstring(L"Microsoft sign-in is set up.")
+                            : std::wstring(L"Paste the Application (client) ID from the Azure app "
+                                           L"registration; it is a GUID, e.g. "
+                                           L"00000000-0000-0000-0000-000000000000."));
+            if (saved)
+                SetDlgItemTextW(hDlg, IDC_SETUP_MID, MicrosoftClientId().c_str());
             return TRUE;
         }
         if (LOWORD(wParam) == IDCANCEL)
         {
-            ClearSecret(hDlg, IDC_GSETUP_SECRET);
+            ClearSecret(hDlg, IDC_SETUP_GSECRET);
             EndDialog(hDlg, IDCANCEL);
             return TRUE;
         }
@@ -6772,36 +6786,64 @@ static INT_PTR CALLBACK SignUpDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPA
     return FALSE;
 }
 
-// Posted by the Google sign-in thread; lParam is a heap GoogleResult.
-#define WM_APP_GOOGLE_DONE (WM_APP + 42)
+// Posted by a provider sign-in thread; lParam is a heap SignInResult.
+#define WM_APP_SIGNIN_DONE (WM_APP + 42)
 
-struct GoogleResult
+/// What the sign-in dialog hands a worker thread: the dialog to post back to
+/// (borrowed) and which provider to run.
+struct SignInRequest
 {
+    HWND dialog = nullptr;
+    bool microsoft = false;
+};
+
+/// What the thread hands back: the confirmed address on success, a sentence on
+/// failure.
+struct SignInResult
+{
+    bool microsoft = false;
     bool ok = false;
-    GoogleIdentity identity;
+    std::wstring email;
+    std::wstring name;
     std::wstring error;
 };
 
 // Set when the sign-in dialog closes, so a waiting browser sign-in gives up.
-static volatile LONG s_googleCancel = 0;
-static bool s_googleBusy = false;
+static volatile LONG s_signInCancel = 0;
+static bool s_signInBusy = false;
 
-static DWORD WINAPI GoogleSignInThread(LPVOID parameter)
+static DWORD WINAPI ProviderSignInThread(LPVOID parameter)
 {
-    HWND dialog = static_cast<HWND>(parameter);
-    GoogleResult *result = new GoogleResult();
-    result->ok = GoogleSignIn(result->identity, result->error, &s_googleCancel);
+    SignInRequest *request = static_cast<SignInRequest *>(parameter);
+    SignInResult *result = new SignInResult();
+    result->microsoft = request->microsoft;
+    if (result->microsoft)
+    {
+        MicrosoftIdentity identity;
+        result->ok = MicrosoftSignIn(identity, result->error, &s_signInCancel);
+        result->email = identity.email;
+        result->name = identity.name;
+    }
+    else
+    {
+        GoogleIdentity identity;
+        result->ok = GoogleSignIn(identity, result->error, &s_signInCancel);
+        result->email = identity.email;
+        result->name = identity.name;
+    }
+    const HWND dialog = request->dialog;
+    delete request;
     // If the dialog is gone the post fails and the result is ours to free.
-    if (!PostMessageW(dialog, WM_APP_GOOGLE_DONE, 0, reinterpret_cast<LPARAM>(result)))
+    if (!PostMessageW(dialog, WM_APP_SIGNIN_DONE, 0, reinterpret_cast<LPARAM>(result)))
         delete result;
     return 0;
 }
 
 static void SetLoginBusy(HWND hDlg, bool busy)
 {
-    s_googleBusy = busy;
-    for (int id : {IDC_LOGIN_OK, IDC_LOGIN_CREATE, IDC_LOGIN_GOOGLE, IDC_LOGIN_GSETUP,
-                   IDC_LOGIN_USER, IDC_LOGIN_PASS, IDC_LOGIN_REMEMBER})
+    s_signInBusy = busy;
+    for (int id : {IDC_LOGIN_OK, IDC_LOGIN_CREATE, IDC_LOGIN_GOOGLE, IDC_LOGIN_MICROSOFT,
+                   IDC_LOGIN_SETUP, IDC_LOGIN_USER, IDC_LOGIN_PASS, IDC_LOGIN_REMEMBER})
         EnableWindow(GetDlgItem(hDlg, id), !busy);
 }
 
@@ -6830,30 +6872,39 @@ static bool FillSavedPassword(HWND hDlg, const std::wstring &name)
     return true;
 }
 
-static void StartGoogleSignIn(HWND hDlg)
+/// Opens the provider's page in the browser and waits for the answer off the
+/// dialog thread. An unregistered client is set up first.
+static void StartProviderSignIn(HWND hDlg, bool microsoft)
 {
-    if (!GoogleClientConfigured())
+    if (microsoft ? !MicrosoftClientConfigured() : !GoogleClientConfigured())
     {
-        DialogBoxParamW(DialogModule(), MAKEINTRESOURCEW(IDD_GOOGLESETUP), hDlg,
-                        GoogleSetupDialogProc, 0);
-        if (!GoogleClientConfigured())
+        DialogBoxParamW(DialogModule(), MAKEINTRESOURCEW(IDD_SIGNINSETUP), hDlg,
+                        SetupDialogProc, 0);
+        if (microsoft ? !MicrosoftClientConfigured() : !GoogleClientConfigured())
         {
             SetStatus(hDlg, IDC_LOGIN_STATUS,
-                      L"Google sign-in needs a client ID first. Choose Google setup.");
+                      microsoft ? L"Microsoft sign-in needs an application (client) ID first. "
+                                  L"Choose Sign-in setup."
+                                : L"Google sign-in needs a client ID first. Choose Sign-in setup.");
             return;
         }
     }
-    InterlockedExchange(&s_googleCancel, 0);
-    HANDLE thread = CreateThread(nullptr, 0, GoogleSignInThread, hDlg, 0, nullptr);
+    InterlockedExchange(&s_signInCancel, 0);
+    SignInRequest *request = new SignInRequest();
+    request->dialog = hDlg;
+    request->microsoft = microsoft;
+    HANDLE thread = CreateThread(nullptr, 0, ProviderSignInThread, request, 0, nullptr);
     if (!thread)
     {
-        SetStatus(hDlg, IDC_LOGIN_STATUS, L"Google sign-in could not start.");
+        delete request;
+        SetStatus(hDlg, IDC_LOGIN_STATUS, L"Sign-in could not start.");
         return;
     }
     CloseHandle(thread);
     SetLoginBusy(hDlg, true);
     SetStatus(hDlg, IDC_LOGIN_STATUS,
-              L"Finish signing in with Google in your browser. Exit cancels.");
+              microsoft ? L"Finish signing in with Microsoft in your browser. Exit cancels."
+                        : L"Finish signing in with Google in your browser. Exit cancels.");
 }
 
 static void CompleteSignIn(HWND hDlg, const Account &account)
@@ -6908,22 +6959,25 @@ INT_PTR CALLBACK LoginDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lPar
         PaintDialogButton(reinterpret_cast<const DRAWITEMSTRUCT *>(lParam));
         return TRUE;
     case WM_CLOSE:
-        InterlockedExchange(&s_googleCancel, 1);
+        InterlockedExchange(&s_signInCancel, 1);
         EndDialog(hDlg, IDCANCEL);
         return TRUE;
     case WM_DESTROY:
         EndDialogTheme();
         return TRUE;
-    case WM_APP_GOOGLE_DONE:
+    case WM_APP_SIGNIN_DONE:
     {
-        GoogleResult *result = reinterpret_cast<GoogleResult *>(lParam);
+        SignInResult *result = reinterpret_cast<SignInResult *>(lParam);
         SetLoginBusy(hDlg, false);
         SetForegroundWindow(hDlg);
         if (result->ok)
         {
             Account account;
-            AuthRecordGoogleAccount(result->identity.email, account);
-            g_currentDisplayName = result->identity.name;
+            if (result->microsoft)
+                AuthRecordMicrosoftAccount(result->email, account);
+            else
+                AuthRecordGoogleAccount(result->email, account);
+            g_currentDisplayName = result->name;
             delete result;
             CompleteSignIn(hDlg, account);
             return TRUE;
@@ -7016,18 +7070,30 @@ INT_PTR CALLBACK LoginDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lPar
             return TRUE;
         }
         case IDC_LOGIN_GOOGLE:
-            if (!s_googleBusy)
-                StartGoogleSignIn(hDlg);
+            if (!s_signInBusy)
+                StartProviderSignIn(hDlg, false);
             return TRUE;
-        case IDC_LOGIN_GSETUP:
-            DialogBoxParamW(DialogModule(), MAKEINTRESOURCEW(IDD_GOOGLESETUP), hDlg,
-                            GoogleSetupDialogProc, 0);
-            if (GoogleClientConfigured())
+        case IDC_LOGIN_MICROSOFT:
+            if (!s_signInBusy)
+                StartProviderSignIn(hDlg, true);
+            return TRUE;
+        case IDC_LOGIN_SETUP:
+        {
+            DialogBoxParamW(DialogModule(), MAKEINTRESOURCEW(IDD_SIGNINSETUP), hDlg,
+                            SetupDialogProc, 0);
+            const bool google = GoogleClientConfigured();
+            const bool microsoft = MicrosoftClientConfigured();
+            if (google && microsoft)
+                SetStatus(hDlg, IDC_LOGIN_STATUS, L"Google and Microsoft sign-in are set up.");
+            else if (google)
                 SetStatus(hDlg, IDC_LOGIN_STATUS, L"Google sign-in is set up.");
+            else if (microsoft)
+                SetStatus(hDlg, IDC_LOGIN_STATUS, L"Microsoft sign-in is set up.");
             return TRUE;
+        }
         case IDC_LOGIN_CANCEL:
         case IDCANCEL:
-            InterlockedExchange(&s_googleCancel, 1);
+            InterlockedExchange(&s_signInCancel, 1);
             EndDialog(hDlg, IDCANCEL);
             return TRUE;
         }

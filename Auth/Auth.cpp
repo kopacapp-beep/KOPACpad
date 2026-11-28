@@ -170,6 +170,7 @@ bool ValidLocalName(const std::wstring &name)
 // addresses may contain it):
 //   local|<name>|<iterations>|<salt hex>|<hash hex>|<created>
 //   google|<address>|<first sign-in>|<last sign-in>
+//   microsoft|<address>|<first sign-in>|<last sign-in>
 
 struct Record
 {
@@ -368,6 +369,35 @@ Record *FindRecord(std::vector<Record> &records, const char *kind, const std::ws
     }
     return nullptr;
 }
+
+/// Creates or refreshes the record of an address a provider confirmed. The
+/// address is stored lower case, as the author name, and is never a credential:
+/// the provider-issued token is not kept.
+AuthStatus RecordProviderAccount(const char *kind, AccountKind accountKind,
+                                 const std::wstring &rawName, Account &out)
+{
+    const std::wstring email = Lower(Trim(rawName));
+    if (email.empty())
+        return AuthStatus::StorageError;
+    std::lock_guard<std::mutex> lock(s_storeLock);
+    std::vector<Record> records;
+    LoadRecords(records);
+    const std::string now = ToUtf8(AuthUtcNow());
+    if (Record *record = FindRecord(records, kind, email))
+    {
+        record->fields.resize(4);
+        record->fields[3] = now;
+    }
+    else
+    {
+        Record fresh;
+        fresh.fields = {kind, ToUtf8(email), now, now};
+        records.push_back(fresh);
+    }
+    out.kind = accountKind;
+    out.name = email;
+    return SaveRecords(records) ? AuthStatus::Ok : AuthStatus::StorageError;
+}
 } // namespace
 
 // ---- Messages ----
@@ -519,27 +549,14 @@ void AuthForgetAccount(const std::wstring &rawName)
         SaveRemembered(names);
 }
 
-// ---- Google accounts ----
+// ---- Provider accounts ----
 
-AuthStatus AuthRecordGoogleAccount(const std::wstring &rawEmail, Account &out)
+AuthStatus AuthRecordGoogleAccount(const std::wstring &email, Account &out)
 {
-    const std::wstring email = Lower(Trim(rawEmail));
-    std::lock_guard<std::mutex> lock(s_storeLock);
-    std::vector<Record> records;
-    LoadRecords(records);
-    const std::string now = ToUtf8(AuthUtcNow());
-    if (Record *record = FindRecord(records, "google", email))
-    {
-        record->fields.resize(4);
-        record->fields[3] = now;
-    }
-    else
-    {
-        Record fresh;
-        fresh.fields = {"google", ToUtf8(email), now, now};
-        records.push_back(fresh);
-    }
-    out.kind = AccountKind::Google;
-    out.name = email;
-    return SaveRecords(records) ? AuthStatus::Ok : AuthStatus::StorageError;
+    return RecordProviderAccount("google", AccountKind::Google, email, out);
+}
+
+AuthStatus AuthRecordMicrosoftAccount(const std::wstring &email, Account &out)
+{
+    return RecordProviderAccount("microsoft", AccountKind::Microsoft, email, out);
 }

@@ -19,9 +19,15 @@
 
 namespace
 {
-constexpr wchar_t kAuthorizeUrl[] = L"https://accounts.google.com/o/oauth2/v2/auth";
-constexpr wchar_t kTokenHost[] = L"oauth2.googleapis.com";
-constexpr wchar_t kTokenPath[] = L"/token";
+constexpr wchar_t kGoogleAuthorizeUrl[] = L"https://accounts.google.com/o/oauth2/v2/auth";
+constexpr wchar_t kGoogleTokenHost[] = L"oauth2.googleapis.com";
+constexpr wchar_t kGoogleTokenPath[] = L"/token";
+// The "consumers" tenant, like Notepad's own sign-in: personal Microsoft
+// accounts only. The v2.0 endpoint rejects work and school accounts there.
+constexpr wchar_t kMicrosoftAuthorizeUrl[] =
+    L"https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize";
+constexpr wchar_t kMicrosoftTokenHost[] = L"login.microsoftonline.com";
+constexpr wchar_t kMicrosoftTokenPath[] = L"/consumers/oauth2/v2.0/token";
 constexpr ULONGLONG kTimeoutMs = 5 * 60 * 1000;
 
 std::string ToUtf8(const std::wstring &text)
@@ -253,10 +259,10 @@ struct Client
     std::wstring secret;
 };
 
-bool LoadClient(Client &client)
+bool LoadClient(const wchar_t *target, Client &client)
 {
     PCREDENTIALW credential = nullptr;
-    if (!CredReadW(kGoogleCredentialTarget, CRED_TYPE_GENERIC, 0, &credential) || !credential)
+    if (!CredReadW(target, CRED_TYPE_GENERIC, 0, &credential) || !credential)
         return false;
     if (credential->UserName)
         client.id = credential->UserName;
@@ -331,7 +337,7 @@ void Reply(SOCKET client, const std::string &title, const std::string &text)
 /// Waits for the browser to come back to the listener and returns the query
 /// string of the redirect, or false on timeout, cancel or a broken request.
 bool AwaitRedirect(SOCKET listener, std::string &query, SOCKET &answered, volatile LONG *cancel,
-                   std::wstring &error)
+                   const wchar_t *provider, std::wstring &error)
 {
     const ULONGLONG deadline = GetTickCount64() + kTimeoutMs;
     for (;;)
@@ -343,7 +349,7 @@ bool AwaitRedirect(SOCKET listener, std::string &query, SOCKET &answered, volati
         }
         if (GetTickCount64() > deadline)
         {
-            error = L"Google sign-in timed out. Try again.";
+            error = std::wstring(provider) + L" sign-in timed out. Try again.";
             return false;
         }
         fd_set ready;
@@ -384,7 +390,8 @@ bool AwaitRedirect(SOCKET listener, std::string &query, SOCKET &answered, volati
 
 // ---- Token exchange ----
 
-bool PostForm(const std::string &body, DWORD &status, std::string &response, std::wstring &error)
+bool PostForm(const std::wstring &host, const std::wstring &path, const wchar_t *provider,
+              const std::string &body, DWORD &status, std::string &response, std::wstring &error)
 {
     HINTERNET session = WinHttpOpen(L"KOPACpad", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
@@ -397,8 +404,8 @@ bool PostForm(const std::string &body, DWORD &status, std::string &response, std
         return false;
     }
     bool ok = false;
-    HINTERNET connection = WinHttpConnect(session, kTokenHost, INTERNET_DEFAULT_HTTPS_PORT, 0);
-    HINTERNET request = connection ? WinHttpOpenRequest(connection, L"POST", kTokenPath, nullptr,
+    HINTERNET connection = WinHttpConnect(session, host.c_str(), INTERNET_DEFAULT_HTTPS_PORT, 0);
+    HINTERNET request = connection ? WinHttpOpenRequest(connection, L"POST", path.c_str(), nullptr,
                                                         WINHTTP_NO_REFERER,
                                                         WINHTTP_DEFAULT_ACCEPT_TYPES,
                                                         WINHTTP_FLAG_SECURE)
@@ -428,11 +435,12 @@ bool PostForm(const std::string &body, DWORD &status, std::string &response, std
             ok = true;
         }
         else
-            error = L"Could not reach Google to finish signing in. Check the internet connection.";
+            error = std::wstring(L"Could not reach ") + provider +
+                    L" to finish signing in. Check the internet connection.";
         WinHttpCloseHandle(request);
     }
     else
-        error = L"Could not reach Google to finish signing in.";
+        error = std::wstring(L"Could not reach ") + provider + L" to finish signing in.";
     if (connection)
         WinHttpCloseHandle(connection);
     WinHttpCloseHandle(session);
@@ -442,20 +450,26 @@ bool PostForm(const std::string &body, DWORD &status, std::string &response, std
 
 // ---- Client registration ----
 
-bool GoogleClientConfigured() noexcept
+/// True when a client ID is stored under `target` for this Windows user.
+bool ClientConfigured(const wchar_t *target) noexcept
 {
     PCREDENTIALW credential = nullptr;
-    if (!CredReadW(kGoogleCredentialTarget, CRED_TYPE_GENERIC, 0, &credential) || !credential)
+    if (!CredReadW(target, CRED_TYPE_GENERIC, 0, &credential) || !credential)
         return false;
     const bool ok = credential->UserName && credential->UserName[0];
     CredFree(credential);
     return ok;
 }
 
+bool GoogleClientConfigured() noexcept
+{
+    return ClientConfigured(kGoogleCredentialTarget);
+}
+
 std::wstring GoogleClientId()
 {
     Client client;
-    LoadClient(client);
+    LoadClient(kGoogleCredentialTarget, client);
     SecureZeroMemory(client.secret.data(), client.secret.size() * sizeof(wchar_t));
     return client.id;
 }
@@ -485,23 +499,66 @@ bool GoogleSaveClient(const std::wstring &rawId, const std::wstring &rawSecret)
     return ok;
 }
 
-// ---- Sign-in ----
+bool MicrosoftClientConfigured() noexcept
+{
+    return ClientConfigured(kMicrosoftCredentialTarget);
+}
 
-bool GoogleSignIn(GoogleIdentity &identity, std::wstring &error, volatile LONG *cancel)
+std::wstring MicrosoftClientId()
 {
     Client client;
-    if (!LoadClient(client))
-    {
-        error = L"Google sign-in is not set up on this PC yet. Choose Google setup.";
+    LoadClient(kMicrosoftCredentialTarget, client);
+    return client.id;
+}
+
+bool MicrosoftSaveClient(const std::wstring &rawId)
+{
+    const std::wstring id = Trim(rawId);
+    // An Azure application ID is a GUID; anything else is a mis-paste, and the
+    // placeholder hint is not a GUID either.
+    if (id.size() != 36)
         return false;
-    }
-    if (client.secret.empty())
+    for (size_t i = 0; i < id.size(); ++i)
     {
-        // Saved by an earlier version that allowed it; Google would refuse the
-        // exchange after the browser round trip, so say so up front.
-        error = L"Google setup is missing the client secret. Choose Google setup and paste it.";
-        return false;
+        const wchar_t c = id[i];
+        const bool dash = (i == 8 || i == 13 || i == 18 || i == 23);
+        if (dash ? c != L'-' : !iswxdigit((wint_t)c))
+            return false;
     }
+    // A desktop app is a public client, so only the ID is kept: there is no
+    // secret to store or send.
+    CREDENTIALW credential = {};
+    credential.Type = CRED_TYPE_GENERIC;
+    credential.TargetName = const_cast<LPWSTR>(kMicrosoftCredentialTarget);
+    credential.UserName = const_cast<LPWSTR>(id.c_str());
+    credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
+    return CredWriteW(&credential, 0) != FALSE;
+}
+
+// ---- Authorization code flow ----
+//
+// Google and Microsoft both use the authorization code flow of RFC 6749 with
+// PKCE (RFC 7636) and a one-shot loopback listener. Only the endpoints, the
+// scopes, the token body and the claim checks differ, so the round trip lives
+// here once.
+
+namespace
+{
+struct CodeFlowRequest
+{
+    const wchar_t *provider = L"";
+    std::wstring clientId;
+    const wchar_t *authorizeUrl = L"";
+    std::wstring tokenHost;
+    std::wstring tokenPath;
+    const wchar_t *scope = L"";
+    std::string extraTokenParams; // appended to the token body, e.g. Google's client secret
+    std::string idToken;          // out: the raw OpenID Connect ID token
+};
+
+bool RunCodeFlow(CodeFlowRequest &request, std::wstring &error, volatile LONG *cancel)
+{
+    const std::wstring provider = request.provider;
     WinsockSession winsock;
     if (!winsock.Ok())
     {
@@ -522,7 +579,7 @@ bool GoogleSignIn(GoogleIdentity &identity, std::wstring &error, volatile LONG *
         listen(listener.Get(), 4) != 0 ||
         getsockname(listener.Get(), (sockaddr *)&address, &length) != 0)
     {
-        error = L"KOPACpad could not open a local port to receive Google's answer.";
+        error = L"KOPACpad could not open a local port to receive " + provider + L"'s answer.";
         return false;
     }
     const std::string redirect = "http://127.0.0.1:" + std::to_string(ntohs(address.sin_port));
@@ -536,22 +593,23 @@ bool GoogleSignIn(GoogleIdentity &identity, std::wstring &error, volatile LONG *
         return false;
     }
     const std::string challenge = Base64Url(digest, sizeof(digest));
-    const std::string url = ToUtf8(kAuthorizeUrl) + "?client_id=" + UrlEncode(ToUtf8(client.id)) +
+    const std::string url = ToUtf8(request.authorizeUrl) + "?client_id=" +
+                            UrlEncode(ToUtf8(request.clientId)) +
                             "&redirect_uri=" + UrlEncode(redirect) +
-                            "&response_type=code&scope=" + UrlEncode("openid email profile") +
+                            "&response_type=code&scope=" + UrlEncode(ToUtf8(request.scope)) +
                             "&code_challenge=" + challenge +
                             "&code_challenge_method=S256&state=" + state +
                             "&prompt=select_account";
     if ((INT_PTR)ShellExecuteW(nullptr, L"open", FromUtf8(url).c_str(), nullptr, nullptr,
                                SW_SHOWNORMAL) <= 32)
     {
-        error = L"Windows could not open the web browser for Google sign-in.";
+        error = L"Windows could not open the web browser for " + provider + L" sign-in.";
         return false;
     }
 
     std::string query;
     SOCKET answered = INVALID_SOCKET;
-    if (!AwaitRedirect(listener.Get(), query, answered, cancel, error))
+    if (!AwaitRedirect(listener.Get(), query, answered, cancel, request.provider, error))
         return false;
     SocketHandle browser(answered);
 
@@ -567,21 +625,20 @@ bool GoogleSignIn(GoogleIdentity &identity, std::wstring &error, volatile LONG *
     if (!denied.empty() || code.empty())
     {
         Reply(browser.Get(), "Sign-in cancelled", "You can close this tab and return to KOPACpad.");
-        error = denied == "access_denied" ? L"Google sign-in was cancelled in the browser."
-                                          : L"Google did not complete the sign-in (" +
-                                                FromUtf8(denied) + L").";
+        error = denied == "access_denied"
+                    ? provider + L" sign-in was cancelled in the browser."
+                    : provider + L" did not complete the sign-in (" + FromUtf8(denied) + L").";
         return false;
     }
 
-    std::string body = "code=" + UrlEncode(code) + "&client_id=" + UrlEncode(ToUtf8(client.id)) +
+    std::string body = "code=" + UrlEncode(code) +
+                       "&client_id=" + UrlEncode(ToUtf8(request.clientId)) +
                        "&code_verifier=" + verifier + "&redirect_uri=" + UrlEncode(redirect) +
-                       "&grant_type=authorization_code";
-    if (!client.secret.empty())
-        body += "&client_secret=" + UrlEncode(ToUtf8(client.secret));
-    SecureZeroMemory(client.secret.data(), client.secret.size() * sizeof(wchar_t));
+                       "&grant_type=authorization_code" + request.extraTokenParams;
     DWORD status = 0;
     std::string response;
-    const bool posted = PostForm(body, status, response, error);
+    const bool posted = PostForm(request.tokenHost, request.tokenPath, request.provider, body,
+                                 status, response, error);
     SecureZeroMemory(body.data(), body.size());
     if (!posted)
     {
@@ -595,35 +652,142 @@ bool GoogleSignIn(GoogleIdentity &identity, std::wstring &error, volatile LONG *
         const std::string reason = JsonString(response, "error_description").empty()
                                        ? JsonString(response, "error")
                                        : JsonString(response, "error_description");
-        error = L"Google refused the sign-in: " +
+        error = provider + L" refused the sign-in: " +
                 (reason.empty() ? std::wstring(L"HTTP ") + std::to_wstring(status)
                                 : FromUtf8(reason)) +
-                L". Check the client ID and secret in Google setup.";
+                L". Check the client in Sign-in setup.";
         return false;
     }
 
-    // The ID token came straight from Google's token endpoint over a verified
-    // TLS connection, so its claims are read without checking the signature
-    // (OpenID Connect Core 3.1.3.7). Audience and issuer are still checked.
+    Reply(browser.Get(), "Signed in to KOPACpad",
+          "You can close this tab and return to KOPACpad.");
+    request.idToken = idToken;
+    return true;
+}
+} // namespace
+
+// ---- Claim reading ----
+//
+// Both providers return the OpenID Connect ID token in the token response, and
+// it arrives over verified TLS, so the payload is read without checking the
+// signature (OpenID Connect Core 3.1.3.7). Issuer, audience and the address are
+// always checked; a server this app might talk to later must verify the
+// signature against the provider's public keys instead.
+
+namespace
+{
+/// The payload of a JWT, decoded from the middle segment; empty when the token
+/// is not shaped like one.
+std::string IdTokenClaims(const std::string &idToken)
+{
     const size_t first = idToken.find('.');
     const size_t second = idToken.find('.', first + 1);
-    const std::string claims =
-        (first != std::string::npos && second != std::string::npos)
-            ? Base64UrlDecode(idToken.substr(first + 1, second - first - 1))
-            : std::string();
+    return (first != std::string::npos && second != std::string::npos)
+               ? Base64UrlDecode(idToken.substr(first + 1, second - first - 1))
+               : std::string();
+}
+
+/// A plain address, so an opaque guest identifier can never become the author
+/// name of a document.
+bool LooksLikeAddress(const std::string &text)
+{
+    const size_t at = text.find('@');
+    return at != std::string::npos && at > 0 && at + 1 < text.size() &&
+           text.find('@', at + 1) == std::string::npos && text.find('.', at) != std::string::npos;
+}
+} // namespace
+
+// ---- Google ----
+
+bool GoogleSignIn(GoogleIdentity &identity, std::wstring &error, volatile LONG *cancel)
+{
+    Client client;
+    if (!LoadClient(kGoogleCredentialTarget, client))
+    {
+        error = L"Google sign-in is not set up on this PC yet. Choose Sign-in setup.";
+        return false;
+    }
+    if (client.secret.empty())
+    {
+        // Saved by an earlier version that allowed it; Google would refuse the
+        // exchange after the browser round trip, so say so up front.
+        error = L"Google setup is missing the client secret. Choose Sign-in setup and paste it.";
+        return false;
+    }
+    CodeFlowRequest request;
+    request.provider = L"Google";
+    request.clientId = client.id;
+    request.authorizeUrl = kGoogleAuthorizeUrl;
+    request.tokenHost = kGoogleTokenHost;
+    request.tokenPath = kGoogleTokenPath;
+    request.scope = L"openid email profile";
+    request.extraTokenParams = "&client_secret=" + UrlEncode(ToUtf8(client.secret));
+    SecureZeroMemory(client.secret.data(), client.secret.size() * sizeof(wchar_t));
+    const bool completed = RunCodeFlow(request, error, cancel);
+    SecureZeroMemory(request.extraTokenParams.data(), request.extraTokenParams.size());
+    if (!completed)
+        return false;
+
+    const std::string claims = IdTokenClaims(request.idToken);
     const std::string issuer = JsonString(claims, "iss");
     const std::string audience = JsonString(claims, "aud");
     const std::string email = JsonString(claims, "email");
     const std::string verified = JsonString(claims, "email_verified");
     if ((issuer != "https://accounts.google.com" && issuer != "accounts.google.com") ||
-        audience != ToUtf8(client.id) || email.empty() || verified != "true")
+        audience != ToUtf8(client.id) || !LooksLikeAddress(email) || verified != "true")
     {
-        Reply(browser.Get(), "Sign-in not completed", "Return to KOPACpad for details.");
         error = L"Google's answer did not include a verified email address.";
         return false;
     }
-    Reply(browser.Get(), "Signed in to KOPACpad",
-          "You can close this tab and return to KOPACpad.");
+    identity.email = FromUtf8(email);
+    identity.name = FromUtf8(JsonString(claims, "name"));
+    return true;
+}
+
+// ---- Microsoft ----
+
+/// The tenant every personal Microsoft account belongs to. The "consumers"
+/// endpoint issues tokens for it only, so it also rules out a work account
+/// reached through a different tenant.
+constexpr char kMsaTenant[] = "9188040d-6c67-4c5b-b112-36a304b66dad";
+
+bool MicrosoftSignIn(MicrosoftIdentity &identity, std::wstring &error, volatile LONG *cancel)
+{
+    Client client;
+    if (!LoadClient(kMicrosoftCredentialTarget, client))
+    {
+        error = L"Microsoft sign-in is not set up on this PC yet. Choose Sign-in setup.";
+        return false;
+    }
+    CodeFlowRequest request;
+    request.provider = L"Microsoft";
+    request.clientId = client.id;
+    request.authorizeUrl = kMicrosoftAuthorizeUrl;
+    request.tokenHost = kMicrosoftTokenHost;
+    request.tokenPath = kMicrosoftTokenPath;
+    request.scope = L"openid profile email"; // no offline_access: no token is kept
+    if (!RunCodeFlow(request, error, cancel))
+        return false;
+
+    const std::string claims = IdTokenClaims(request.idToken);
+    static const std::string issuerPrefix = "https://login.microsoftonline.com/";
+    const std::string issuer = JsonString(claims, "iss");
+    const std::string audience = JsonString(claims, "aud");
+    const std::string tenant = JsonString(claims, "tid");
+    // Personal accounts put the address in preferred_username; some also send
+    // it as email.
+    std::string email = JsonString(claims, "email");
+    if (!LooksLikeAddress(email))
+        email = JsonString(claims, "preferred_username");
+    const bool issuerOk = issuer.size() > issuerPrefix.size() + 5 &&
+                          issuer.compare(0, issuerPrefix.size(), issuerPrefix) == 0 &&
+                          issuer.compare(issuer.size() - 5, 5, "/v2.0") == 0;
+    if (!issuerOk || audience != ToUtf8(client.id) ||
+        (!tenant.empty() && tenant != kMsaTenant) || !LooksLikeAddress(email))
+    {
+        error = L"Microsoft's answer was not an address on a personal Microsoft account.";
+        return false;
+    }
     identity.email = FromUtf8(email);
     identity.name = FromUtf8(JsonString(claims, "name"));
     return true;

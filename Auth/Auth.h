@@ -8,15 +8,17 @@
 // ---- Accounts ----
 
 /// How a person signed in. A local account is a user name and password kept on
-/// this PC; a Google account is an address Google confirmed through OAuth.
+/// this PC; a Google or Microsoft account is an address the provider confirmed
+/// through OAuth.
 enum class AccountKind
 {
     Local,
-    Google
+    Google,
+    Microsoft
 };
 
-/// The signed-in identity. `name` is the local user name or the Google address;
-/// it is what KOPACpad writes into a document as its author.
+/// The signed-in identity. `name` is the local user name or the provider
+/// address; it is what KOPACpad writes into a document as its author.
 struct Account
 {
     AccountKind kind = AccountKind::Local;
@@ -72,11 +74,14 @@ bool AuthSavedPassword(const std::wstring &name, std::wstring &outPassword);
 /// Forgets the account: deletes the saved password and drops the name.
 void AuthForgetAccount(const std::wstring &name);
 
-// ---- Google accounts ----
+// ---- Provider accounts ----
 
 /// Records an address Google has verified (first and latest sign-in) and fills
 /// `out`. The sign-in stands even if the record cannot be written.
 AuthStatus AuthRecordGoogleAccount(const std::wstring &email, Account &out);
+
+/// The same for a personal Microsoft account, kept as its own record kind.
+AuthStatus AuthRecordMicrosoftAccount(const std::wstring &email, Account &out);
 
 // ---- Time ----
 

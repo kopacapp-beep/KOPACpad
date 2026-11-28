@@ -116,8 +116,8 @@ KOPACpadPanel.h            public C API for embedding the editor
 KOPACpadPanel.cpp          panel: tabs, toolbar, menus, search, printing
 Theme/Theme.h/.cpp         palette, DPI scaling, DWM and visual-style calls
 Theme/Brand.h/.cpp         logo, badge and icon recoloured to the accent
-Auth/Auth.h/.cpp           local accounts (PBKDF2), Google account records
-OAuth/OAuth.h/.cpp         Sign in with Google: browser, loopback redirect, PKCE
+Auth/Auth.h/.cpp           local accounts (PBKDF2), Google and Microsoft accounts
+OAuth/OAuth.h/.cpp         Sign in with Google or Microsoft: browser, loopback, PKCE
 Encoding/Encoding.h/.cpp   text encodings: detection, conversion, the menu catalogue
 app.rc, resource.h         icon, sign-in dialog, Go To dialog
 res/kopacpad.ico           application icon, seven sizes
@@ -137,12 +137,17 @@ and the toolbar's position and size. Files passed on the command line
 
 ## Sign-in
 
-Every start of `KOPACpad.exe` opens the sign-in dialog. There are two ways in:
+Every start of `KOPACpad.exe` opens the sign-in dialog. There are three ways
+in:
 
 - **Sign in with Google.** Your web browser opens Google's account chooser,
   the same page desktop apps such as Claude use. Pick an account; the browser
   tab says you can return, and KOPACpad is signed in as that Gmail address.
   KOPACpad never sees the Google password.
+- **Sign in with Microsoft.** The same round trip against Microsoft's sign-in
+  page, and the same kind of account Notepad asks for when it opens its AI
+  features: a personal Microsoft account. KOPACpad never sees that password
+  either, and keeps no token afterwards.
 - **Local account.** Choose *Create a local account*, pick a user name or your
   email address and a password of at least 8 characters, and you are signed in. Next time, sign in
   with the same pair and *Continue*. Accounts are kept in
@@ -165,13 +170,37 @@ client ID from the Google Cloud console:
    create it.
 4. Copy the **Client ID** (ends in `.apps.googleusercontent.com`) and the
    **Client secret**.
-5. In KOPACpad's sign-in window choose **Google setup...**, paste both and
-   **Save**. They are stored in Windows Credential Manager under
-   `KOPACpad/GoogleOAuth`, never in a file or in the repository.
+5. In KOPACpad's sign-in window choose **Sign-in setup...**, paste both into
+   the Google section and press **Save Google**. They are stored in Windows
+   Credential Manager under `KOPACpad/GoogleOAuth`, never in a file or in the
+   repository.
 
 Only the `openid email profile` scopes are requested, so Google needs no app
 review. The redirect goes to `http://127.0.0.1:<free port>`, which Desktop app
 clients allow without configuration.
+
+### Setting up Sign in with Microsoft (once)
+
+Microsoft answers only registered apps too. Like Notepad's own sign-in, the
+`consumers` endpoint is used, so the account has to be a personal Microsoft
+account:
+
+1. Open <https://portal.azure.com/> and go to **Microsoft Entra ID › App
+   registrations › New registration**.
+2. Name it `KOPACpad`, choose **Personal Microsoft accounts only** under
+   supported account types, and register.
+3. Under **Authentication › Add a platform**, choose **Mobile and desktop
+   applications** and add `http://localhost` and `http://127.0.0.1`. Both are
+   loopback; Microsoft ignores the port for them, so the free port KOPACpad
+   picks is accepted, and the app binds `127.0.0.1` like it does for Google.
+4. Copy the **Application (client) ID** from the app's overview page. A desktop
+   app is a public client: there is no secret, and none is stored or sent.
+5. In KOPACpad's sign-in window choose **Sign-in setup...**, paste the ID into
+   the Microsoft section and press **Save Microsoft**. It is stored in Windows
+   Credential Manager under `KOPACpad/MicrosoftOAuth`.
+
+Only the `openid profile email` scopes are requested, and no token is kept, so
+there is nothing to refresh or revoke on this PC.
 
 The title bar shows who is signed in, and *Sign out* in the menu returns to the
 sign-in dialog.
