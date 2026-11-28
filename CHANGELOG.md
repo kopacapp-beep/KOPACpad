@@ -4,6 +4,20 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-11-28
+
+### Added
+
+- *Remember me on this PC* on the sign-in and create-account dialogs. A
+  remembered account's name is kept in `%APPDATA%\KOPACpad\remembered.txt` and
+  its password in Windows Credential Manager, encrypted for the Windows account;
+  the account file still holds only PBKDF2 hashes.
+- The sign-in dialog offers remembered accounts in the user name field, fills
+  the saved password for the most recent one, and signs it in with one Enter
+  press. Choosing another entry fills its password too.
+- Clearing *Remember me* and signing in forgets the account, and a remembered
+  account that no longer exists is dropped from the list.
+
 ## [1.6.0] - 2026-11-21
 
 ### Added

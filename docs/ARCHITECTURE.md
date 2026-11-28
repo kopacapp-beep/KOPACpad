@@ -143,6 +143,15 @@ modules that do not depend on the panel:
 | `Auth/` | the account list in `%APPDATA%\KOPACpad\accounts.txt` (local accounts as PBKDF2-HMAC-SHA256 hashes through CNG, Google accounts as first and last sign-in) |
 | `OAuth/` | Google's installed-app flow: system browser on the account chooser, one-shot listener on `127.0.0.1:<free port>`, PKCE S256 and `state`, code redeemed at `oauth2.googleapis.com/token` over WinHTTP; the client ID and secret come from Credential Manager (`KOPACpad/GoogleOAuth`) |
 
+Remembered accounts keep their name in `%APPDATA%\KOPACpad\remembered.txt`
+(most recently used first, at most eight) and their password in Windows
+Credential Manager under `KOPACpad/Account/<name>`, encrypted for the Windows
+account that saved it; neither file holds a readable password. The sign-in
+dialog lists the names in its user name field, fills the saved password of the
+most recent one so a return visit is one Enter press, and writes or removes the
+entry when *Remember me on this PC* is checked or cleared on a successful
+sign-in.
+
 The ID token comes straight from Google's token endpoint over verified TLS, so
 its claims are read without a signature check (OpenID Connect Core 3.1.3.7);
 issuer, audience and `email_verified` are still checked. The browser round trip

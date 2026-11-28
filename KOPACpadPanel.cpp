@@ -702,7 +702,7 @@ static void Circle(HDC hdc, int cx, int cy, int r, COLORREF fill)
 // rebuilt for each dialog. System dialogs (Print, Page Setup, font, file) belong
 // to Windows and keep their native look.
 
-static const wchar_t kAppVersion[] = L"1.6.0";
+static const wchar_t kAppVersion[] = L"1.7.0";
 
 static ThemePalette s_dialogPalette = {};
 static bool s_dialogPaletteReady = false;
@@ -904,12 +904,74 @@ static bool PaintDialogControl(UINT msg, WPARAM wParam, LPARAM lParam, INT_PTR &
     return false;
 }
 
+/// Draws an owner-draw check box: a square that fills with the accent and takes
+/// a tick when checked, with its label beside it.
+static void PaintDialogCheckbox(const DRAWITEMSTRUCT *item)
+{
+    const ThemePalette &palette = DialogPalette();
+    const int dpi = DialogDpi(item->hwndItem);
+    HDC dc = item->hDC;
+    RECT outer = item->rcItem;
+    FillSolid(dc, outer, palette.BgApp);
+    const bool checked = SendMessageW(item->hwndItem, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    const bool disabled = (item->itemState & ODS_DISABLED) != 0;
+    const int size = MulDiv(13, dpi, 96);
+    RECT box = {outer.left + 1, (outer.top + outer.bottom - size) / 2, outer.left + 1 + size,
+                (outer.top + outer.bottom + size) / 2};
+    const int radius = MulDiv(3, dpi, 96);
+    const COLORREF accent = disabled ? palette.TextLow : palette.Accent;
+    const int luminance =
+        (GetRValue(accent) * 299 + GetGValue(accent) * 587 + GetBValue(accent) * 114) / 1000;
+    FillRoundRect(dc, box, radius, checked ? accent : palette.BgCard);
+    StrokeRoundRect(dc, box, radius, checked ? accent : palette.Border);
+    if (checked)
+    {
+        // Light accents (Sky, Amber, Green) need a dark tick to stay readable.
+        const COLORREF tick = luminance > 140 ? palette.BgApp : palette.TextHi;
+        HPEN pen = CreatePen(PS_SOLID, MulDiv(2, dpi, 96), tick);
+        HGDIOBJ previous = pen ? SelectObject(dc, pen) : nullptr;
+        if (previous)
+        {
+            const int inset = size / 4;
+            const POINT points[3] = {{box.left + inset / 2, (box.top + box.bottom) / 2},
+                                     {box.left + size / 2, box.bottom - inset},
+                                     {box.right - inset / 2, box.top + inset}};
+            Polyline(dc, points, 3);
+            SelectObject(dc, previous);
+        }
+        if (pen)
+            DeleteObject(pen);
+    }
+
+    wchar_t label[128] = L"";
+    GetWindowTextW(item->hwndItem, label, 128);
+    HFONT font = (HFONT)SendMessageW(item->hwndItem, WM_GETFONT, 0, 0);
+    HGDIOBJ previousFont = font ? SelectObject(dc, font) : nullptr;
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, disabled ? palette.TextLow : palette.TextHi);
+    RECT text = {box.right + MulDiv(7, dpi, 96), outer.top, outer.right, outer.bottom};
+    DrawTextW(dc, label, -1, &text, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    if (item->itemState & ODS_FOCUS)
+    {
+        RECT focus = text;
+        InflateRect(&focus, -MulDiv(2, dpi, 96), -MulDiv(2, dpi, 96));
+        DrawFocusRect(dc, &focus);
+    }
+    if (previousFont)
+        SelectObject(dc, previousFont);
+}
+
 /// Draws an owner-draw button: solid accent for the primary action, outlined
 /// for the secondary one.
 static void PaintDialogButton(const DRAWITEMSTRUCT *item)
 {
     if (!item || item->CtlType != ODT_BUTTON)
         return;
+    if (item->CtlID == IDC_LOGIN_REMEMBER || item->CtlID == IDC_SIGNUP_REMEMBER)
+    {
+        PaintDialogCheckbox(item);
+        return;
+    }
     const ThemePalette &palette = DialogPalette();
     const int dpi = DialogDpi(item->hwndItem);
     HDC dc = item->hDC;
@@ -6634,6 +6696,14 @@ static INT_PTR CALLBACK GoogleSetupDialogProc(HWND hDlg, UINT msg, WPARAM wParam
     return FALSE;
 }
 
+/// What the create-account dialog fills in: the Account to name once it exists,
+/// and whether the new account joins the remembered list.
+struct SignUpRequest
+{
+    Account *account = nullptr;
+    bool remember = false;
+};
+
 static INT_PTR CALLBACK SignUpDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     INT_PTR colorResult = 0;
@@ -6642,11 +6712,16 @@ static INT_PTR CALLBACK SignUpDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPA
     switch (msg)
     {
     case WM_INITDIALOG:
-        // lParam is the Account to fill when the account is created.
+    {
+        // lParam is the SignUpRequest from the sign-in dialog.
+        const SignUpRequest *request = reinterpret_cast<const SignUpRequest *>(lParam);
         SetWindowLongPtrW(hDlg, DWLP_USER, lParam);
         BeginDialogTheme(hDlg);
+        CheckDlgButton(hDlg, IDC_SIGNUP_REMEMBER,
+                       request && request->remember ? BST_CHECKED : BST_UNCHECKED);
         SetFocus(GetDlgItem(hDlg, IDC_SIGNUP_USER));
         return FALSE;
+    }
     case WM_DRAWITEM:
         PaintDialogButton(reinterpret_cast<const DRAWITEMSTRUCT *>(lParam));
         return TRUE;
@@ -6669,9 +6744,15 @@ static INT_PTR CALLBACK SignUpDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPA
                 SetStatus(hDlg, IDC_SIGNUP_STATUS, AuthStatusMessage(status));
             else
             {
-                Account *account = reinterpret_cast<Account *>(GetWindowLongPtrW(hDlg, DWLP_USER));
+                SignUpRequest *request =
+                    reinterpret_cast<SignUpRequest *>(GetWindowLongPtrW(hDlg, DWLP_USER));
+                Account *account = request ? request->account : nullptr;
                 if (account)
                     AuthSignInLocal(name, password, *account);
+                if (IsDlgButtonChecked(hDlg, IDC_SIGNUP_REMEMBER) == BST_CHECKED)
+                    AuthRememberLocalAccount(account && !account->name.empty() ? account->name
+                                                                               : name,
+                                             password);
                 SecureZeroMemory(password.data(), password.size() * sizeof(wchar_t));
                 SecureZeroMemory(confirm.data(), confirm.size() * sizeof(wchar_t));
                 EndDialog(hDlg, IDOK);
@@ -6720,8 +6801,33 @@ static void SetLoginBusy(HWND hDlg, bool busy)
 {
     s_googleBusy = busy;
     for (int id : {IDC_LOGIN_OK, IDC_LOGIN_CREATE, IDC_LOGIN_GOOGLE, IDC_LOGIN_GSETUP,
-                   IDC_LOGIN_USER, IDC_LOGIN_PASS})
+                   IDC_LOGIN_USER, IDC_LOGIN_PASS, IDC_LOGIN_REMEMBER})
         EnableWindow(GetDlgItem(hDlg, id), !busy);
+}
+
+/// True when `name` is one of the remembered accounts, compared without regard
+/// to case as the account store does.
+static bool IsRememberedName(const std::vector<RememberedAccount> &saved,
+                             const std::wstring &name)
+{
+    if (name.empty())
+        return false;
+    for (const RememberedAccount &account : saved)
+        if (CompareStringOrdinal(account.name.c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL)
+            return true;
+    return false;
+}
+
+/// Puts a remembered account's saved password into the password box. Returns
+/// false when nothing is stored, so the person types it as usual.
+static bool FillSavedPassword(HWND hDlg, const std::wstring &name)
+{
+    std::wstring password;
+    if (!AuthSavedPassword(name, password))
+        return false;
+    SetDlgItemTextW(hDlg, IDC_LOGIN_PASS, password.c_str());
+    SecureZeroMemory(password.data(), password.size() * sizeof(wchar_t));
+    return true;
 }
 
 static void StartGoogleSignIn(HWND hDlg)
@@ -6769,11 +6875,33 @@ INT_PTR CALLBACK LoginDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lPar
         BeginDialogTheme(hDlg);
         SendDlgItemMessageW(hDlg, IDC_LOGIN_LOGO, STM_SETIMAGE, IMAGE_BITMAP,
                             (LPARAM)BadgeBitmap());
-        // A host-fixed account name is offered; a password is never pre-filled.
-        if (g_loginUser[0] != L'\0')
-            SetWindowTextW(GetDlgItem(hDlg, IDC_LOGIN_USER), g_loginUser);
+        // Remembered accounts fill the user name list, most recently used first.
+        // The latest one is offered straight away with its saved password, so a
+        // return visit is one Enter press; the list still offers the others.
+        const std::vector<RememberedAccount> saved = AuthRememberedAccounts();
+        HWND userField = GetDlgItem(hDlg, IDC_LOGIN_USER);
+        for (const RememberedAccount &account : saved)
+            SendMessageW(userField, CB_ADDSTRING, 0, (LPARAM)account.name.c_str());
+        const bool hostFixed = g_loginUser[0] != L'\0';
+        if (hostFixed)
+            SetWindowTextW(userField, g_loginUser);
+        else if (!saved.empty())
+            SetWindowTextW(userField, saved.front().name.c_str());
+        const std::wstring offered = DialogText(hDlg, IDC_LOGIN_USER);
+        if (IsRememberedName(saved, offered))
+        {
+            CheckDlgButton(hDlg, IDC_LOGIN_REMEMBER, BST_CHECKED);
+            // A host-fixed pair belongs to the host, not to the remembered list.
+            if (!hostFixed && !FillSavedPassword(hDlg, offered))
+                CheckDlgButton(hDlg, IDC_LOGIN_REMEMBER, BST_UNCHECKED);
+        }
         SendMessageW(hDlg, DM_SETDEFID, IDC_LOGIN_OK, 0);
-        SetFocus(GetDlgItem(hDlg, g_loginUser[0] != L'\0' ? IDC_LOGIN_PASS : IDC_LOGIN_USER));
+        if (!DialogText(hDlg, IDC_LOGIN_PASS).empty())
+            SetFocus(GetDlgItem(hDlg, IDC_LOGIN_OK));
+        else if (!offered.empty())
+            SetFocus(GetDlgItem(hDlg, IDC_LOGIN_PASS));
+        else
+            SetFocus(GetDlgItem(hDlg, IDC_LOGIN_USER));
         return FALSE;
     }
     case WM_DRAWITEM:
@@ -6807,25 +6935,68 @@ INT_PTR CALLBACK LoginDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lPar
     case WM_COMMAND:
         switch (LOWORD(wParam))
         {
+        case IDC_LOGIN_USER:
+            if (HIWORD(wParam) == CBN_SELCHANGE)
+            {
+                wchar_t chosen[320] = L"";
+                const int index =
+                    (int)SendDlgItemMessageW(hDlg, IDC_LOGIN_USER, CB_GETCURSEL, 0, 0);
+                if (index >= 0)
+                    SendDlgItemMessageW(hDlg, IDC_LOGIN_USER, CB_GETLBTEXT, index,
+                                        (LPARAM)chosen);
+                if (chosen[0] != L'\0')
+                {
+                    CheckDlgButton(hDlg, IDC_LOGIN_REMEMBER, BST_CHECKED);
+                    if (FillSavedPassword(hDlg, chosen))
+                    {
+                        SetStatus(hDlg, IDC_LOGIN_STATUS, L"Saved account. Choose Continue.");
+                        SetFocus(GetDlgItem(hDlg, IDC_LOGIN_OK));
+                    }
+                    else
+                    {
+                        ClearSecret(hDlg, IDC_LOGIN_PASS);
+                        SetStatus(hDlg, IDC_LOGIN_STATUS,
+                                  L"The saved password is gone. Type it to sign in again.");
+                        SetFocus(GetDlgItem(hDlg, IDC_LOGIN_PASS));
+                    }
+                }
+                return TRUE;
+            }
+            break;
         case IDC_LOGIN_OK:
         case IDOK:
         {
             g_currentDisplayName.clear();
             const std::wstring user = DialogText(hDlg, IDC_LOGIN_USER);
             std::wstring pass = DialogText(hDlg, IDC_LOGIN_PASS);
+            const bool remember = IsDlgButtonChecked(hDlg, IDC_LOGIN_REMEMBER) == BST_CHECKED;
+            const bool hostPair = g_loginUser[0] != L'\0' && user == g_loginUser &&
+                                  pass == g_loginPass;
             Account account;
             AuthStatus status = AuthStatus::Ok;
-            if (g_loginUser[0] != L'\0' && user == g_loginUser && pass == g_loginPass)
+            if (hostPair)
                 account.name = user; // the pair a host fixed with KPSetCredentials
             else
                 status = AuthSignInLocal(user, pass, account);
-            SecureZeroMemory(pass.data(), pass.size() * sizeof(wchar_t));
             if (status == AuthStatus::Ok)
             {
+                // A checked box keeps the account for the next start; an
+                // unchecked one forgets an account saved earlier.
+                if (!hostPair)
+                {
+                    if (remember)
+                        AuthRememberLocalAccount(account.name, pass);
+                    else
+                        AuthForgetAccount(account.name);
+                }
+                SecureZeroMemory(pass.data(), pass.size() * sizeof(wchar_t));
                 ClearSecret(hDlg, IDC_LOGIN_PASS);
                 CompleteSignIn(hDlg, account);
                 return TRUE;
             }
+            SecureZeroMemory(pass.data(), pass.size() * sizeof(wchar_t));
+            if (status == AuthStatus::UnknownAccount)
+                AuthForgetAccount(user); // remembered, but the account is gone
             SetStatus(hDlg, IDC_LOGIN_STATUS, AuthStatusMessage(status));
             SetFocus(GetDlgItem(hDlg, status == AuthStatus::WrongPassword ? IDC_LOGIN_PASS
                                                                            : IDC_LOGIN_USER));
@@ -6834,9 +7005,12 @@ INT_PTR CALLBACK LoginDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lPar
         }
         case IDC_LOGIN_CREATE:
         {
+            SignUpRequest request;
             Account account;
+            request.account = &account;
+            request.remember = IsDlgButtonChecked(hDlg, IDC_LOGIN_REMEMBER) == BST_CHECKED;
             if (DialogBoxParamW(DialogModule(), MAKEINTRESOURCEW(IDD_SIGNUP), hDlg,
-                                SignUpDialogProc, reinterpret_cast<LPARAM>(&account)) == IDOK &&
+                                SignUpDialogProc, reinterpret_cast<LPARAM>(&request)) == IDOK &&
                 !account.name.empty())
                 CompleteSignIn(hDlg, account);
             return TRUE;

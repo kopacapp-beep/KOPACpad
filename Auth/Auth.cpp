@@ -6,7 +6,9 @@
 
 #include <bcrypt.h>
 #include <shlobj.h>
+#include <wincred.h>
 
+#include <algorithm>
 #include <cwctype>
 #include <fstream>
 #include <mutex>
@@ -21,6 +23,8 @@ namespace
 constexpr ULONG kPbkdf2Iterations = 210000;
 constexpr size_t kSaltBytes = 16;
 constexpr size_t kHashBytes = 32;
+constexpr wchar_t kCredentialPrefix[] = L"KOPACpad/Account/";
+constexpr size_t kMaxRemembered = 8;
 
 std::string ToUtf8(const std::wstring &text)
 {
@@ -174,6 +178,24 @@ struct Record
 
 std::mutex s_storeLock;
 
+/// %APPDATA%\KOPACpad, the folder both account files live in.
+std::wstring RoamingFolder()
+{
+    PWSTR roaming = nullptr;
+    std::wstring path;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &roaming)) && roaming)
+        path = roaming;
+    CoTaskMemFree(roaming);
+    if (path.empty())
+        path = L".";
+    return path + L"\\KOPACpad";
+}
+
+std::wstring RememberedStorePath()
+{
+    return RoamingFolder() + L"\\remembered.txt";
+}
+
 bool LoadRecords(std::vector<Record> &records)
 {
     records.clear();
@@ -197,33 +219,22 @@ bool LoadRecords(std::vector<Record> &records)
     return true;
 }
 
-bool SaveRecords(const std::vector<Record> &records)
+/// Writes `contents` beside `path` and swaps it in. A virus scanner often holds
+/// a file it has just seen being written, so the swap is retried briefly.
+/// COPY_ALLOWED covers a redirected AppData folder, where Windows reports the
+/// two names as being on different devices.
+bool WriteFileAtomically(const std::wstring &path, const std::string &contents)
 {
-    const std::wstring path = AuthStorePath();
-    const std::wstring folder = path.substr(0, path.find_last_of(L'\\'));
-    CreateDirectoryW(folder.c_str(), nullptr);
+    CreateDirectoryW(RoamingFolder().c_str(), nullptr);
     const std::wstring temp = path + L".tmp";
     {
         std::ofstream file(temp, std::ios::binary | std::ios::trunc);
         if (!file)
             return false;
-        file << "# KOPACpad accounts. Passwords are stored as PBKDF2-SHA256 hashes only.\n";
-        for (const Record &record : records)
-        {
-            for (size_t i = 0; i < record.fields.size(); ++i)
-            {
-                if (i)
-                    file << '|';
-                file << record.fields[i];
-            }
-            file << '\n';
-        }
+        file.write(contents.data(), (std::streamsize)contents.size());
         if (!file)
             return false;
     }
-    // A virus scanner often holds a file it has just seen being written, so the
-    // swap is retried briefly. COPY_ALLOWED covers a redirected AppData folder,
-    // where Windows reports the two names as being on different devices.
     for (int attempt = 0; attempt < 20; ++attempt)
     {
         if (MoveFileExW(temp.c_str(), path.c_str(),
@@ -238,6 +249,112 @@ bool SaveRecords(const std::vector<Record> &records)
     }
     DeleteFileW(temp.c_str());
     return false;
+}
+
+bool SaveRecords(const std::vector<Record> &records)
+{
+    std::string contents =
+        "# KOPACpad accounts. Passwords are stored as PBKDF2-SHA256 hashes only.\n";
+    for (const Record &record : records)
+    {
+        for (size_t i = 0; i < record.fields.size(); ++i)
+        {
+            if (i)
+                contents += '|';
+            contents += record.fields[i];
+        }
+        contents += '\n';
+    }
+    return WriteFileAtomically(AuthStorePath(), contents);
+}
+
+// ---- Remembered accounts ----
+//
+// remembered.txt lists the local accounts offered for quick sign-in, most
+// recently used first, one name per line. The password is never written there:
+// it lives in Windows Credential Manager under "KOPACpad/Account/<name>",
+// encrypted for the Windows account that saved it.
+
+std::wstring CredentialTarget(const std::wstring &name)
+{
+    return kCredentialPrefix + Lower(name);
+}
+
+std::vector<std::wstring> LoadRemembered()
+{
+    std::vector<std::wstring> names;
+    std::ifstream file(RememberedStorePath(), std::ios::binary);
+    if (!file)
+        return names;
+    std::string line;
+    while (std::getline(file, line) && names.size() < kMaxRemembered)
+    {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        if (line.empty() || line[0] == '#')
+            continue;
+        const std::wstring name = FromUtf8(line);
+        bool seen = false;
+        for (const std::wstring &existing : names)
+            seen = seen || Lower(existing) == Lower(name);
+        if (!seen)
+            names.push_back(name);
+    }
+    return names;
+}
+
+bool SaveRemembered(const std::vector<std::wstring> &names)
+{
+    std::string contents =
+        "# Local accounts remembered on this PC. Passwords are kept in Windows Credential Manager.\n";
+    for (const std::wstring &name : names)
+        contents += ToUtf8(name) + "\n";
+    return WriteFileAtomically(RememberedStorePath(), contents);
+}
+
+bool StorePassword(const std::wstring &name, const std::wstring &password)
+{
+    const std::wstring target = CredentialTarget(name);
+    CREDENTIALW credential = {};
+    credential.Type = CRED_TYPE_GENERIC;
+    credential.TargetName = const_cast<LPWSTR>(target.c_str());
+    credential.UserName = const_cast<LPWSTR>(name.c_str());
+    credential.CredentialBlob = (LPBYTE)password.data();
+    credential.CredentialBlobSize = (DWORD)(password.size() * sizeof(wchar_t));
+    credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
+    return CredWriteW(&credential, 0) != FALSE;
+}
+
+bool HasPassword(const std::wstring &name)
+{
+    PCREDENTIALW credential = nullptr;
+    const std::wstring target = CredentialTarget(name);
+    if (!CredReadW(target.c_str(), CRED_TYPE_GENERIC, 0, &credential) || !credential)
+        return false;
+    CredFree(credential);
+    return true;
+}
+
+bool ReadPassword(const std::wstring &name, std::wstring &password)
+{
+    PCREDENTIALW credential = nullptr;
+    const std::wstring target = CredentialTarget(name);
+    if (!CredReadW(target.c_str(), CRED_TYPE_GENERIC, 0, &credential) || !credential)
+        return false;
+    bool ok = false;
+    if (credential->CredentialBlob && credential->CredentialBlobSize >= sizeof(wchar_t))
+    {
+        password.assign((const wchar_t *)credential->CredentialBlob,
+                        credential->CredentialBlobSize / sizeof(wchar_t));
+        ok = true;
+    }
+    CredFree(credential);
+    return ok;
+}
+
+void DeletePassword(const std::wstring &name)
+{
+    CredDeleteW(CredentialTarget(name).c_str(), CRED_TYPE_GENERIC, 0);
 }
 
 Record *FindRecord(std::vector<Record> &records, const char *kind, const std::wstring &name)
@@ -280,14 +397,7 @@ const wchar_t *AuthStatusMessage(AuthStatus status) noexcept
 
 std::wstring AuthStorePath()
 {
-    PWSTR roaming = nullptr;
-    std::wstring path;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &roaming)) && roaming)
-        path = roaming;
-    CoTaskMemFree(roaming);
-    if (path.empty())
-        path = L".";
-    return path + L"\\KOPACpad\\accounts.txt";
+    return RoamingFolder() + L"\\accounts.txt";
 }
 
 std::wstring AuthUtcNow()
@@ -347,6 +457,66 @@ AuthStatus AuthSignInLocal(const std::wstring &rawName, const std::wstring &pass
     out.kind = AccountKind::Local;
     out.name = FromUtf8(record->fields[1]); // the spelling chosen at sign-up
     return AuthStatus::Ok;
+}
+
+// ---- Remembered accounts ----
+
+std::vector<RememberedAccount> AuthRememberedAccounts()
+{
+    std::lock_guard<std::mutex> lock(s_storeLock);
+    std::vector<RememberedAccount> accounts;
+    for (const std::wstring &name : LoadRemembered())
+    {
+        RememberedAccount account;
+        account.name = name;
+        account.hasPassword = HasPassword(name);
+        accounts.push_back(account);
+    }
+    return accounts;
+}
+
+AuthStatus AuthRememberLocalAccount(const std::wstring &rawName, const std::wstring &password)
+{
+    const std::wstring name = Trim(rawName);
+    if (name.empty() || password.empty())
+        return AuthStatus::StorageError;
+    std::lock_guard<std::mutex> lock(s_storeLock);
+    std::vector<std::wstring> names = LoadRemembered();
+    const std::wstring key = Lower(name);
+    names.erase(std::remove_if(names.begin(), names.end(),
+                               [&](const std::wstring &existing)
+                               { return Lower(existing) == key; }),
+                names.end());
+    names.insert(names.begin(), name);
+    if (names.size() > kMaxRemembered)
+        names.resize(kMaxRemembered);
+    if (!StorePassword(name, password))
+        return AuthStatus::StorageError;
+    return SaveRemembered(names) ? AuthStatus::Ok : AuthStatus::StorageError;
+}
+
+bool AuthSavedPassword(const std::wstring &rawName, std::wstring &outPassword)
+{
+    std::lock_guard<std::mutex> lock(s_storeLock);
+    return ReadPassword(Trim(rawName), outPassword);
+}
+
+void AuthForgetAccount(const std::wstring &rawName)
+{
+    const std::wstring name = Trim(rawName);
+    if (name.empty())
+        return;
+    std::lock_guard<std::mutex> lock(s_storeLock);
+    std::vector<std::wstring> names = LoadRemembered();
+    const std::wstring key = Lower(name);
+    const size_t before = names.size();
+    names.erase(std::remove_if(names.begin(), names.end(),
+                               [&](const std::wstring &existing)
+                               { return Lower(existing) == key; }),
+                names.end());
+    DeletePassword(name);
+    if (names.size() != before)
+        SaveRemembered(names);
 }
 
 // ---- Google accounts ----

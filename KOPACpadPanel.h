@@ -312,8 +312,10 @@ KP_API void SetSuppressedShortcuts(HWND hPanel, const int *cmdIds, int count);
 // ---- Login dialog ----
 
 /// Dialog procedure for the KOPACpad sign-in dialog (IDD_LOGIN): a local
-/// account on this PC, a new local account, or Gmail with an emailed code.
-/// Returns IDOK once someone is signed in; KPGetCurrentUserW then names them.
+/// account on this PC, a new local account, or Sign in with Google. Local
+/// accounts checked with "Remember me on this PC" are offered again the next
+/// time the dialog opens. Returns IDOK once someone is signed in;
+/// KPGetCurrentUserW then names them.
 KP_API INT_PTR CALLBACK LoginDialogProc(HWND hDlg, UINT msg, WPARAM wParam, LPARAM lParam);
 
 // ---- Command IDs (for accelerator coordination) ---
