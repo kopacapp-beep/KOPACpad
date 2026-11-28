@@ -4,6 +4,20 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.1] - 2026-11-28
+
+### Fixed
+
+- The submenu arrow in the File, Edit, View and Settings menus, and beside
+  *Encoding* and *Reopen with encoding*, showed as two stray symbols. The glyph
+  was written into the source as a raw character, and the project did not tell
+  the compiler which encoding the sources use, so it was read as ANSI bytes and
+  drawn as mojibake. It is now written as the `\u203A` escape it was meant to be.
+- Sources are compiled with `/utf-8`, so any future non-ASCII text in a source
+  file reaches the UI as the character that was typed, whatever the Windows
+  code page of the machine that builds it. Menu and dialog text stays correct
+  for every language.
+
 ## [1.8.0] - 2026-11-28
 
 ### Added

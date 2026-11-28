@@ -702,7 +702,7 @@ static void Circle(HDC hdc, int cx, int cy, int r, COLORREF fill)
 // rebuilt for each dialog. System dialogs (Print, Page Setup, font, file) belong
 // to Windows and keep their native look.
 
-static const wchar_t kAppVersion[] = L"1.8.0";
+static const wchar_t kAppVersion[] = L"1.8.1";
 
 static ThemePalette s_dialogPalette = {};
 static bool s_dialogPaletteReady = false;
@@ -3295,7 +3295,7 @@ LRESULT CALLBACK MenuProc(HWND h, UINT m, WPARAM w, LPARAM l)
             {
                 RECT cr = {row.right - Dpi(inst, 28), row.top, row.right - Dpi(inst, 12), row.bottom};
                 SetTextColor(hdc, open ? inst->theme.Accent : inst->theme.TextMid);
-                DrawTextW(hdc, L"›", -1, &cr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+                DrawTextW(hdc, L"\u203A", -1, &cr, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
                 SetTextColor(hdc, fg);
             }
             RECT tr = {textLeft, row.top, row.right - Dpi(inst, 80), row.bottom};
