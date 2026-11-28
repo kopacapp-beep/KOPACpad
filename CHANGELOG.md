@@ -4,6 +4,15 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.2] - 2026-11-28
+
+### Documentation
+
+- The README opens with real screenshots of the editor and of the sign-in
+  dialog, kept in `docs/images/`, followed by a short summary of what the app is
+  and a quick start, so the repository page shows the product before it lists
+  the details.
+
 ## [1.8.1] - 2026-11-28
 
 ### Fixed

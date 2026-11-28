@@ -702,7 +702,7 @@ static void Circle(HDC hdc, int cx, int cy, int r, COLORREF fill)
 // rebuilt for each dialog. System dialogs (Print, Page Setup, font, file) belong
 // to Windows and keep their native look.
 
-static const wchar_t kAppVersion[] = L"1.8.1";
+static const wchar_t kAppVersion[] = L"1.8.2";
 
 static ThemePalette s_dialogPalette = {};
 static bool s_dialogPaletteReady = false;

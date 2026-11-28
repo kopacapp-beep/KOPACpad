@@ -1,14 +1,43 @@
 # KOPACpad
 
-A native Win32 C++20 text editor that reproduces every Microsoft Notepad element
-and adds a dockable toolbar, a themed menu, and an embeddable panel API.
-
-No UI framework, no runtime dependencies beyond the Windows SDK and `msftedit.dll`
-(Rich Edit 4.1), which ships with Windows.
+A native Win32 editor for Windows 10 and 11: every element of Microsoft Notepad,
+plus tabs, a themed menu, a dockable toolbar and an embeddable editor panel.
+C++20 on the Windows SDK — no UI framework, no runtime to install.
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4)
 ![Language](https://img.shields.io/badge/C%2B%2B-20-00599c)
 ![License](https://img.shields.io/badge/license-MIT-green)
+
+![KOPACpad: two tabs open, the toolbar above them and the status bar below](docs/images/editor.png)
+
+## Highlights
+
+- **Notepad, element by element.** Every command and every visible element is
+  there; [docs/NOTEPAD_PARITY.md](docs/NOTEPAD_PARITY.md) tracks them one by one.
+- **Tabs and windows.** `Ctrl+T` opens a tab, `Ctrl+N` a window. Tabs carry a dirty
+  dot, a close button and a context menu; unfinished work is never lost silently.
+- **Three ways in.** *Sign in with Google*, *Sign in with Microsoft* (a personal
+  Microsoft account, the kind Notepad asks for) or a local account whose password
+  is kept only as a salted PBKDF2 hash. The two web sign-ins never see a password
+  and leave no token behind.
+- **Authorship.** Every saved file records who created and last edited it, in an
+  NTFS alternate data stream — the text itself is untouched and still opens
+  anywhere.
+- **One design.** Ten accents, light and dark themes, per-monitor DPI, and a brand
+  mark recoloured along with the chrome.
+- **Embeddable.** The whole editor is a panel with a C API
+  ([KOPACpadPanel.h](KOPACpadPanel.h)) for hosting it in another window.
+- **Self-contained.** `msftedit.dll` ships with Windows; there is nothing else to
+  download and no third-party code to audit.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/sign-in.png" width="330" alt="The KOPACpad sign-in dialog">
+</p>
+
+The sign-in dialog draws its own chrome — brand mark, both web sign-ins, the
+local-account path — and offers remembered accounts in the user-name field.
 
 ## Notepad parity
 
