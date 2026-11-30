@@ -4,6 +4,16 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.3] - 2026-11-30
+
+### Documentation
+
+- The README hero screenshot is cropped to the parts of the window that carry
+  information, so the repository page no longer opens with a half-empty editor.
+- The brand section no longer prints commands for the asset generators. Those
+  scripts live with the build tooling outside this repository, so the paths in
+  the README pointed at files a reader could not find.
+
 ## [1.8.2] - 2026-11-28
 
 ### Documentation

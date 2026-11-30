@@ -124,16 +124,11 @@ picked.
 | Violet | `#A78BFA` | `#6D28D9` |
 | Graphite | `#B0B8C4` | `#475569` |
 
-Assets are generated, not hand-edited:
-
-```bat
-powershell -ExecutionPolicy Bypass -File tools\make-logo.ps1
-powershell -ExecutionPolicy Bypass -File tools\make-brand-assets.ps1 -Source KOPACpad\Development\res\kopac-logo.png
-```
-
-The first draws `res/kopac-logo.png` from geometry; the second writes
-`res/kopacpad.ico` (16–256 px) and `res/kopac-badge.bmp` (the badge on the dialog
-surface).
+The assets are generated, not hand-edited. `res/kopac-logo.png` is drawn from
+geometry; `res/kopacpad.ico` (16–256 px) and `res/kopac-badge.bmp` (the badge on
+the dialog surface) are cropped and tinted from it. The generators sit with the
+project's build tooling rather than in this repository, so the files checked in
+here are the ones the app ships.
 
 ## Files
 
